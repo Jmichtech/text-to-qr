@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Text to qr</title>
+<meta name="description" content="Turn any text or link into a scannable QR code.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:#000;color-scheme:light;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:392px;margin:0 auto;padding:clamp(24px,8vh,80px) 16px 32px}
+label{display:block;margin-bottom:8px}
+textarea{display:block;width:100%;height:120px;padding:12px;border:1px solid #000;border-radius:0;background:#fff;color:#000;font:inherit;resize:vertical}
+textarea::placeholder{color:#6b6b6b}
+:focus-visible{outline:2px solid #000;outline-offset:2px}
+#out{margin-top:16px;aspect-ratio:1;border:1px solid #000;display:grid;place-items:center;text-align:center}
+#out img{display:block;width:100%;height:100%;image-rendering:pixelated}
+#msg{margin:0;padding:24px;color:#595959}
+button{width:100%;min-height:48px;margin-top:16px;border:1px solid #000;border-radius:0;background:#000;color:#fff;font:inherit;cursor:pointer}
+button:hover{background:#fff;color:#000}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<label for="text">type or paste your text</label>
+<textarea id="text" placeholder="a link, a note, anything" autocapitalize="off" autofocus></textarea>
+<div id="out"><p id="msg" role="status">your qr code shows here</p><img id="img" alt="qr code of your text" hidden></div>
+<button id="save" type="button" hidden>save as png</button>
+</main>
+<script src="qrcode.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const text = $('text'), img = $('img'), msg = $('msg'), save = $('save');
+let canvas = null;
+
+function encode(value) {
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+  // level M survives more damage; L fits more text, so use it only when M is full
+  for (const level of ['M', 'L']) {
+    try {
+      const qr = qrcode(0, level);
+      qr.addData(value, 'Byte');
+      qr.make();
+      return qr;
+    } catch (e) {}
+  }
+  return null;
+}
+
+function draw(qr) {
+  const n = qr.getModuleCount(), quiet = 4;
+  const cell = Math.ceil(1000 / (n + quiet * 2));
+  const c = document.createElement('canvas');
+  c.width = c.height = (n + quiet * 2) * cell;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#000';
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++)
+      if (qr.isDark(y, x)) g.fillRect((x + quiet) * cell, (y + quiet) * cell, cell, cell);
+  return c;
+}
+
+function update() {
+  canvas = null;
+  let error = 'your qr code shows here';
+  if (text.value.trim()) {
+    if (!window.qrcode) error = 'could not load. check your connection and reload.';
+    else {
+      const qr = encode(text.value);
+      if (qr) canvas = draw(qr);
+      else error = 'too long for one qr code. shorten the text.';
+    }
+  }
+  if (canvas) img.src = canvas.toDataURL('image/png');
+  msg.textContent = canvas ? '' : error;
+  msg.hidden = !!canvas;
+  img.hidden = !canvas;
+  save.hidden = !canvas;
+}
+
+save.addEventListener('click', () => {
+  if (!canvas) return;
+  canvas.toBlob(blob => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'qr-code.png';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+});
+
+text.addEventListener('input', update);
+update();
+}
+</script>
+</body>
+</html>
